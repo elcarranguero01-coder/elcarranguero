@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Entrar · El Carranguero</title>
+<style>
+  :root { --orange:#ff7a1a; --text:#f7f2eb; --muted:#a49b91; --border:rgba(255,255,255,.11); --ease-out:cubic-bezier(.23,1,.32,1); }
+  * { box-sizing:border-box; }
+  body { background:radial-gradient(circle at 50% 0, #402515 0, transparent 42%), #10100f; color:var(--text); font-family:Inter,ui-sans-serif,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+         display:flex; min-height:100vh; align-items:center; justify-content:center; margin:0; padding:16px; }
+  .card { width:100%; max-width:390px; background:rgba(28,27,25,.9); border:1px solid var(--border); border-radius:24px; padding:30px; box-shadow:0 24px 70px rgba(0,0,0,.28); }
+  img { width:88px; height:88px; object-fit:cover; border-radius:22px; display:block; margin:0 auto 18px; box-shadow:0 12px 30px rgba(0,0,0,.3); }
+  h1 { font-family:Impact,"Arial Narrow","Arial Black",sans-serif; font-weight:400; text-align:center; font-size:30px; margin:0 0 24px; text-transform:uppercase; letter-spacing:.3px; }
+  label { display:block; font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin:16px 0 7px; }
+  input { width:100%; padding:14px; border-radius:12px; border:1px solid var(--border); background:#121211; color:var(--text); font-size:16px; transition:border-color 160ms ease, box-shadow 160ms ease; }
+  input:focus { outline:none; border-color:var(--orange); box-shadow:0 0 0 3px rgba(255,122,26,.14); }
+  button { width:100%; margin-top:22px; padding:16px; border:none; border-radius:14px; background:var(--orange); color:#17110b;
+           font-weight:800; text-transform:uppercase; font-size:14px; cursor:pointer; transition:transform 160ms var(--ease-out), filter 160ms ease; }
+  button:active { transform:scale(.97); }
+  button:hover { filter:brightness(1.08); }
+  button:disabled { background:#333; color:#777; }
+  .err { color:#ff4d4d; font-size:14px; text-align:center; margin-top:12px; min-height:18px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <img src="assets/logo-el-carranguero.png" alt="El Carranguero">
+  <h1>Panel del barbero</h1>
+  <form id="form">
+    <label for="usuario">Usuario</label>
+    <input id="usuario" autocapitalize="none" autocorrect="off" autocomplete="username" placeholder="andre" required>
+    <label for="clave">Contraseña</label>
+    <input id="clave" type="password" autocomplete="current-password" required>
+    <button id="btn" type="submit">Entrar</button>
+    <div class="err" id="err"></div>
+  </form>
+</div>
+
+<script type="module">
+import { firebaseConfig, DOMINIO } from "./firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const err = document.getElementById("err");
+const btn = document.getElementById("btn");
+
+if (firebaseConfig.apiKey.startsWith("PEGAR")) {
+  err.textContent = "Falta pegar la configuración de Firebase en firebase-config.js";
+  btn.disabled = true;
+} else {
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  // Si ya tiene sesión y perfil, pasa directo al panel
+  onAuthStateChanged(auth, async user => {
+    if (!user) return;
+    const snap = await getDoc(doc(db, "barberos", user.uid));
+    if (snap.exists() && snap.data().activo !== false) location.replace("index-barbero.html");
+  });
+
+  document.getElementById("form").addEventListener("submit", async e => {
+    e.preventDefault();
+    err.textContent = "";
+    const usuario = document.getElementById("usuario").value.trim().toLowerCase();
+    const clave = document.getElementById("clave").value;
+    if (!/^[a-z0-9._-]+$/.test(usuario)) { err.textContent = "Usuario no válido"; return; }
+    btn.disabled = true;
+    try {
+      const cred = await signInWithEmailAndPassword(auth, `${usuario}@${DOMINIO}`, clave);
+      const snap = await getDoc(doc(db, "barberos", cred.user.uid));
+      if (!snap.exists() || snap.data().activo === false) {
+        await signOut(auth);
+        err.textContent = "Esta cuenta no tiene acceso al panel.";
+        return;
+      }
+      location.replace("index-barbero.html");
+    } catch (x) {
+      err.textContent = "Usuario o contraseña incorrectos.";
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+</script>
+</body>
+</html>
